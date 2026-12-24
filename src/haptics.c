@@ -1,3 +1,4 @@
+/* Modified by gagugogegi, December 2026: see "Changes in this fork" in README.md. */
 #include "haptics.h"
 #include "shellui_inject.h"   /* elevate_privileges, find_process_by_name */
 #include "log.h"
@@ -415,9 +416,9 @@ static uint64_t g_ga_va[GA_MAX_RINGS];
 static int      g_ga_n = 0;                      /* rings located (0 = not located) */
 static int      g_ga_pid = -1;
 static int      g_ga_retry = 0;                  /* ticks until the next locate attempt */
-static int      g_ga_bus = 0;                    /* which ring to play (dashboard bus=) */
+static int      g_ga_bus = 2;                    /* which ring to play (dashboard bus=) */
 static int      g_ga_cur_bus = -1;
-static int      g_ga_gain_pct = 400;             /* the mix sits around -15 dBFS; lift it */
+static int      g_ga_gain_pct = 100;             /* the mix sits around -15 dBFS; lift it */
 static uint32_t g_ga_cur = 0;                    /* our read offset inside the data area */
 static int      g_ga_synced = 0;
 static int      g_ga_waiting = 0;                /* ran dry: wait for the cushion to refill */

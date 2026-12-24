@@ -1,3 +1,4 @@
+/* Modified by gagugogegi, December 2026: see "Changes in this fork" in README.md. */
 #include "xbox_dongle.h"
 #include "ps5_vpad.h"
 #include "usb_controllers.h"
@@ -8,6 +9,7 @@
 #include "pad_rumble.h"
 #include "usb_hotplug.h"
 #include "gip_host.h"
+#include "volume_combo.h"
 #include "rest.h"
 #include "ui_text.h"
 #include "util.h"
@@ -253,6 +255,8 @@ typedef struct {
     long        slot_wait_logged;
     uint8_t     rumble[4];      /* last sent, 0-100: large, small, left trigger, right trigger */
     gip_link_t  link;           /* authentication and the headset on its jack */
+    volume_combo_t combo;       /* View + D-pad up/down: jack volume */
+    int         combo_dirty;    /* volume changed, not saved yet */
 } xb_client_t;
 
 typedef struct {
@@ -310,7 +314,7 @@ static struct {
     volatile long   tone_until;     /* the test melody plays out the jack while now_ms() < this */
     volatile long   tone_start;     /* when the test melody began (for note timing) */
 } g_xb = { .lock = PTHREAD_MUTEX_INITIALIZER, .test_slot = -1,
-          .audio_mode = 3, .audio_hlevel = 40, .audio_glevel = 40 };   /* haptics + game, on by default */
+          .audio_mode = 2, .audio_hlevel = 40, .audio_glevel = 40 };   /* game sound only; jack haptics off by default */
 
 enum { AUDIO_OFF = 0, AUDIO_HAPTICS = 1, AUDIO_GAME = 2, AUDIO_BOTH = 3 };
 
@@ -1027,6 +1031,18 @@ static void pair_response(xb_dev_t *d, const uint8_t *addr)
 static void publish(xb_client_t *c)
 {
     pad_state_t s = c->last;
+    int step;
+    s.buttons = volume_combo_filter(&c->combo, s.buttons, now_ms(), &step);
+    if (step) {
+        xbox_dongle_set_game_level(g_xb.audio_glevel + step);
+        c->combo_dirty = 1;
+    }
+    if (c->combo_dirty && !c->combo.held) {      /* saved once, when View is released */
+        c->combo_dirty = 0;
+        xbox_dongle_audio_save();
+        log_line("xbox: game volume %d%%", g_xb.audio_glevel);
+        notify_ps5("Volume: %d%%", g_xb.audio_glevel);
+    }
     if (c->guide) s.buttons |= PAD_BTN_PS;
     s.connected = 1;
     s.conn_type = CONN_USB_DONGLE_24G;
@@ -1051,6 +1067,19 @@ static void publish(xb_client_t *c)
         log_line("xbox: pad %04x:%04x on slot %d", c->vid, c->pid, c->vslot);
     }
     vpad_update(c->vslot, &s);
+}
+
+/* The pad only reports changes: repeating a held direction and ending a View tap need a clock. */
+static void combo_tick(xb_dev_t *d, long now)
+{
+    for (int i = 0; i < XB_MAX_CLIENTS; i++) {
+        xb_client_t *c = &d->clients[i];
+        if (!c->used || c->vslot < 0) continue;
+        int tap_over = c->combo.tap_until && now >= c->combo.tap_until;
+        int repeat = c->combo.held && c->combo.dir && now >= c->combo.repeat_at;
+        if (tap_over) c->combo.tap_until = 0;
+        if (tap_over || repeat) publish(c);
+    }
 }
 
 /* Keeps the DualSense-haptics envelope fresh while the rumble feature is on and a pad can play it
@@ -1717,6 +1746,7 @@ static void run(xb_dev_t *d)
             for (int i = 0; i < XB_MAX_CLIENTS; i++) pads += d->clients[i].used;
             haptics_tick(now, pads > 0);
             forward_rumble(d);
+            combo_tick(d, now);
         }
         if (d->pairing && now > d->pairing_until) toggle_pairing(d, 0);
         if (now - stats_at > 60000) {
