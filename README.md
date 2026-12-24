@@ -22,6 +22,53 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 
 ---
 
+## Changes in this fork (December 2026)
+
+Fork of [cemitoc/OmniPad-CE](https://github.com/cemitoc/OmniPad-CE) (v1.7.2, commit `0a02072`), by [gagugogegi](https://github.com/gagugogegi). All credit for OmniPad goes to the authors listed under [Credits and licences](#credits-and-licences). Licensed under GPL-3.0, like the original.
+
+These changes improve **sound through the 3.5 mm jack of an Xbox Series pad** connected with the Xbox Wireless Adapter.
+
+### What changed
+
+| | Original | This fork | Why |
+|---|---|---|---|
+| Captured audio channel | `0` | `2` | On the test console, channel 0 did not give proper game and menu sound; channel 2 carried both |
+| Game audio gain | 400% | 100% | The boost made the limiter compress loud sounds; 100% sounded better |
+| Jack audio source | Haptics + game | Game only | The haptic signal caused a buzz when leaving a game and overlapped the game sound |
+| Volume control | Web dashboard | Dashboard **and** the pad | The console does not see the headphones, so it offers no volume control |
+
+Controller vibration is **not** affected: only the haptic signal *heard in the headphones* is off. It can be turned back on in the dashboard, under **Controller jack audio**.
+
+### Volume on the pad
+
+| Buttons | Action |
+|---|---|
+| Hold **View** + **D-pad up** | Game volume +2% (keep held to repeat) |
+| Hold **View** + **D-pad down** | Game volume -2% (keep held to repeat) |
+| Release **View** | Saves the volume and requests a PS5 notification with the level |
+| Press and release **View** alone | Works as before (Create button) |
+
+- View is sent to the game only when released, so **holding View in a game no longer works**.
+- The default volume is 40%. Without the 400% boost this is much quieter than the original: raise it up to 100% with the pad.
+- Saved settings take priority over the new defaults.
+
+### Known limitations
+
+- Tested **only** on PS5 firmware **13.40**, with an Xbox Series pad and the wireless adapter.
+- The audio channel number may differ on other consoles or firmwares. To try another one: `curl -X POST "http://PS5_IP:8105/api/padaudio?bus=1"` (not saved across restarts).
+- The volume notification does not always appear; the volume still changes.
+- The View combo works with pads on the wireless adapter, not on a USB cable.
+- No microphone.
+- The adapter still needs `FW_ACC_00U.bin`, which is **not** included here.
+
+### Modified files
+
+- `src/xbox_dongle.c`: default audio source, View combo, saving and notification
+- `src/volume_combo.h` (new): button combo logic
+- `src/haptics.c`: default channel and gain
+
+The changes were made with the help of Claude (AI).
+
 ## What works
 
 | Controller | Connection | Status |
